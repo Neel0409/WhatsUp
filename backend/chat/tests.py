@@ -9,6 +9,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from config.asgi import application
+from contacts.models import FollowRequest
 from status_app.models import Status
 
 User = get_user_model()
@@ -26,6 +27,7 @@ class MessagingAPITests(TestCase):
         self.u3 = User.objects.create_user(
             username="eve", email="eve@test.com", full_name="Eve", password="Password123!"
         )
+        FollowRequest.objects.create(sender=self.u1, receiver=self.u2, status="accepted")
 
     def test_register_login_and_profile(self):
         res = self.client.post(
@@ -136,6 +138,7 @@ class WebSocketTests(TransactionTestCase):
         token1 = await Token.objects.acreate(user=u1)
 
         from chat.models import Conversation, ConversationParticipant
+        await FollowRequest.objects.acreate(sender=u1, receiver=u2, status="accepted")
         conv = await Conversation.objects.acreate(is_group=False, created_by=u1)
         await ConversationParticipant.objects.acreate(conversation=conv, user=u1)
         await ConversationParticipant.objects.acreate(conversation=conv, user=u2)
@@ -169,6 +172,7 @@ class UpgradeFeaturesTests(TestCase):
         self.admin = User.objects.create_superuser(
             username="superadm", email="adm@test.com", full_name="Super Admin", password="AdminPass123!"
         )
+        FollowRequest.objects.create(sender=self.u1, receiver=self.u2, status="accepted")
 
     def test_message_reactions_and_delete_for_me(self):
         self.client.force_authenticate(user=self.u1)

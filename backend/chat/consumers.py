@@ -143,6 +143,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 return None, []
 
             conv = Conversation.objects.get(id=conversation_id)
+            if not conv.is_group:
+                from contacts.models import are_users_connected
+                from django.contrib.auth import get_user_model
+                User = get_user_model()
+                other_p = conv.participants.exclude(user_id=user_id).select_related("user").first()
+                sender_u = User.objects.filter(id=user_id).first()
+                if not other_p or not sender_u or not are_users_connected(sender_u, other_p.user):
+                    return None, []
             reply_to = None
             if reply_to_id:
                 reply_to = Message.objects.filter(id=reply_to_id, conversation=conv).first()

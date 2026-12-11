@@ -780,8 +780,11 @@ body {
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+    padding: 10px 10px calc(18px + env(safe-area-inset-bottom));
     gap: 4px;
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
   }
   .chat-input-area input[type="text"] {
     min-width: 0;

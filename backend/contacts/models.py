@@ -47,3 +47,50 @@ class BlockedUser(TimeStampedModel):
 
     def __str__(self):
         return f"{self.blocker.username} blocked {self.blocked.username}"
+
+
+class FollowRequest(TimeStampedModel):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("accepted", "Accepted"),
+        ("rejected", "Rejected"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_follow_requests",
+    )
+    receiver = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_follow_requests",
+    )
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="pending")
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("sender", "receiver")
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["sender", "status"]),
+            models.Index(fields=["receiver", "status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.sender.username} -> {self.receiver.username} ({self.status})"
+
+
+def are_users_connected(user_a, user_b):
+    """Return True if user_a and user_b have an accepted connection and neither is blocked."""
+    if not user_a or not user_b or user_a.id == user_b.id:
+        return False
+    if BlockedUser.objects.filter(
+        models.Q(blocker=user_a, blocked=user_b) | models.Q(blocker=user_b, blocked=user_a)
+    ).exists():
+        return False
+    return FollowRequest.objects.filter(
+        (models.Q(sender=user_a, receiver=user_b) | models.Q(sender=user_b, receiver=user_a)),
+        status="accepted",
+    ).exists()

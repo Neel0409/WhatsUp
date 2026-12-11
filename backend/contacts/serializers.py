@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from accounts.serializers import UserPublicSerializer
-from .models import BlockedUser, Contact
+from .models import BlockedUser, Contact, FollowRequest
 
 
 class ContactSerializer(serializers.ModelSerializer):
@@ -18,4 +18,23 @@ class BlockedUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = BlockedUser
         fields = ["id", "blocked", "blocked_detail", "created_at"]
+
+
+class FollowRequestSerializer(serializers.ModelSerializer):
+    sender_detail = UserPublicSerializer(source="sender", read_only=True)
+    receiver_detail = UserPublicSerializer(source="receiver", read_only=True)
+
+    class Meta:
+        model = FollowRequest
+        fields = [
+            "id",
+            "sender",
+            "receiver",
+            "sender_detail",
+            "receiver_detail",
+            "status",
+            "responded_at",
+            "created_at",
+        ]
+        read_only_fields = ["id", "sender", "status", "responded_at", "created_at"]
         read_only_fields = ["id", "created_at"]

@@ -11,7 +11,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from contacts.models import BlockedUser
+from contacts.models import BlockedUser, are_users_connected
 from .models import (
     Conversation,
     ConversationParticipant,
@@ -63,6 +63,11 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         ).exists():
             return Response(
                 {"detail": "Messaging is unavailable due to block settings."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not are_users_connected(request.user, recipient):
+            return Response(
+                {"detail": "You must have an accepted follow request to message this user."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 

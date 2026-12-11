@@ -432,32 +432,87 @@ document.getElementById("cancelReplyBtn").addEventListener("click", () => {
   document.getElementById("replyBar").classList.add("hidden");
 });
 
-function sendTextMessage() {
+let isSendingMessage = false;
+
+async function sendTextMessage() {
+  if (isSendingMessage) return;
   const input = document.getElementById("messageInput");
+  const sendBtn = document.getElementById("sendMsgBtn");
   const content = input.value.trim();
   if (!content || !activeConv) return;
-  if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
-    chatSocket.send(
-      JSON.stringify({
-        type: "message.send",
-        content,
-        reply_to: replyToMsg,
-        client_msg_id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      })
-    );
+
+  isSendingMessage = true;
+  if (sendBtn) sendBtn.disabled = true;
+
+  try {
+    if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
+      chatSocket.send(
+        JSON.stringify({
+          type: "message.send",
+          content,
+          reply_to: replyToMsg,
+          client_msg_id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        })
+      );
+      input.value = "";
+      replyToMsg = null;
+      document.getElementById("replyBar").classList.add("hidden");
+    } else {
+      const res = await apiFetch("/chat/messages/", {
+        method: "POST",
+        body: JSON.stringify({
+          conversation: activeConv.id,
+          content,
+          reply_to: replyToMsg,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to send message.", "error");
+        return;
+      }
+      const msg = await res.json();
+      appendMessage(msg);
+      input.value = "";
+      replyToMsg = null;
+      document.getElementById("replyBar").classList.add("hidden");
+    }
+  } catch (err) {
+    showToast("Network error while sending message.", "error");
+  } finally {
+    isSendingMessage = false;
+    if (sendBtn) sendBtn.disabled = false;
   }
-  input.value = "";
-  replyToMsg = null;
-  document.getElementById("replyBar").classList.add("hidden");
 }
 
-document.getElementById("sendMsgBtn").addEventListener("click", sendTextMessage);
+document.getElementById("sendMsgBtn").addEventListener("click", (e) => {
+  e.preventDefault();
+  sendTextMessage();
+});
 document.getElementById("messageInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendTextMessage();
-  else if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendTextMessage();
+  } else if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
     chatSocket.send(JSON.stringify({ type: "typing.start" }));
   }
 });
+
+// Mobile virtual keyboard viewport adjustment
+if (window.visualViewport) {
+  const adjustForKeyboard = () => {
+    if (window.innerWidth <= 900) {
+      const shell = document.getElementById("appShell");
+      if (shell) shell.style.height = `${window.visualViewport.height}px`;
+      const msgBox = document.getElementById("messagesContainer");
+      if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+    } else {
+      const shell = document.getElementById("appShell");
+      if (shell) shell.style.height = "";
+    }
+  };
+  window.visualViewport.addEventListener("resize", adjustForKeyboard);
+}
 
 // Full Categorized Emoji Picker
 function initEmojiPicker() {
@@ -627,19 +682,167 @@ document.getElementById("closeModalBtn").addEventListener("click", () => {
 });
 
 document.getElementById("openNewChatBtn").addEventListener("click", async () => {
-  openModal("New Chat", `<input id="userSearchInp" class="modal-input" placeholder="Search users by name or username..." /><div id="userSearchResults"></div>`);
-  document.getElementById("userSearchInp").addEventListener("input", async (e) => {
-    const res = await apiFetch(`/auth/users/search/?q=${encodeURIComponent(e.target.value)}`);
-    const users = (await res.json()).results || [];
+  openModal(
+    "Find Users & Connections",
+    `
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+      <button class="pill active" id="tabFindUsers">Search</button>
+      <button class="pill" id="tabIncomingReqs">Incoming</button>
+      <button class="pill" id="tabOutgoingReqs">Outgoing</button>
+      <button class="pill" id="tabConnections">Connections</button>
+    </div>
+    <div id="findUsersPane">
+      <input id="userSearchInp" class="modal-input" placeholder="Search by username..." />
+      <div id="userSearchResults" style="max-height:280px;overflow-y:auto;"></div>
+    </div>
+    <div id="followRequestsPane" class="hidden" style="max-height:320px;overflow-y:auto;"></div>
+    `
+  );
+
+  const searchPane = document.getElementById("findUsersPane");
+  const reqPane = document.getElementById("followRequestsPane");
+  const tabs = ["tabFindUsers", "tabIncomingReqs", "tabOutgoingReqs", "tabConnections"];
+  const setTab = (activeId) => {
+    tabs.forEach((id) => document.getElementById(id)?.classList.toggle("active", id === activeId));
+  };
+
+  async function renderSearchResults(q) {
     const box = document.getElementById("userSearchResults");
-    box.innerHTML = users.map((u) => `
-      <div class="conv-item" onclick="startChat('${u.id}')">
-        <div class="avatar">${initials(u.full_name)}</div>
-        <div><div class="conv-name">${u.full_name}</div><div class="conv-preview">@${u.username}</div></div>
-      </div>
-    `).join("");
+    if (!q.trim()) {
+      box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">Type a username to search.</p>`;
+      return;
+    }
+    box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">Searching...</p>`;
+    try {
+      const res = await apiFetch(`/contacts/search/?q=${encodeURIComponent(q.trim())}`);
+      if (!res.ok) {
+        box.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">Search failed.</p>`;
+        return;
+      }
+      const users = (await res.json()).results || [];
+      if (!users.length) {
+        box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">No users found.</p>`;
+        return;
+      }
+      box.innerHTML = users
+        .map((u) => {
+          let actionBtn = "";
+          if (u.follow_status === "accepted") {
+            actionBtn = `<button class="mini-btn" onclick="startChat('${u.id}')">Message</button>`;
+          } else if (u.follow_status === "pending_sent") {
+            actionBtn = `<button class="mini-btn" onclick="actFollowRequest(${u.request_id}, 'cancel', () => document.getElementById('userSearchInp').dispatchEvent(new Event('input')))">Cancel</button>`;
+          } else if (u.follow_status === "pending_received") {
+            actionBtn = `<button class="mini-btn" onclick="actFollowRequest(${u.request_id}, 'accept', () => document.getElementById('userSearchInp').dispatchEvent(new Event('input')))">Accept</button>`;
+          } else if (u.follow_status === "blocked") {
+            actionBtn = `<span style="font-size:11px;color:var(--danger);">Blocked</span>`;
+          } else {
+            actionBtn = `<button class="mini-btn" onclick="sendFollowRequest('${u.id}')">Follow</button>`;
+          }
+          return `
+            <div class="conv-item" style="justify-content:space-between;cursor:default;">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <div class="avatar">${initials(u.full_name)}</div>
+                <div style="min-width:0;">
+                  <div class="conv-name">${escapeHtml(u.full_name)}</div>
+                  <div class="conv-preview">@${escapeHtml(u.username)}</div>
+                </div>
+              </div>
+              ${actionBtn}
+            </div>
+          `;
+        })
+        .join("");
+    } catch {
+      box.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">Network error.</p>`;
+    }
+  }
+
+  async function renderFollowTab(kind) {
+    searchPane.classList.add("hidden");
+    reqPane.classList.remove("hidden");
+    reqPane.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">Loading...</p>`;
+    const res = await apiFetch("/contacts/follow-requests/");
+    if (!res.ok) {
+      reqPane.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">Failed to load.</p>`;
+      return;
+    }
+    const data = await res.json();
+    const list = data[kind] || [];
+    if (!list.length) {
+      reqPane.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">No ${kind} found.</p>`;
+      return;
+    }
+    reqPane.innerHTML = list
+      .map((r) => {
+        const other = r.sender_detail.id === currentUser.id ? r.receiver_detail : r.sender_detail;
+        let btns = "";
+        if (kind === "incoming") {
+          btns = `
+            <div style="display:flex;gap:6px;">
+              <button class="mini-btn" onclick="actFollowRequest(${r.id}, 'accept', () => document.getElementById('tabIncomingReqs').click())">Accept</button>
+              <button class="mini-btn" style="background:var(--danger);" onclick="actFollowRequest(${r.id}, 'reject', () => document.getElementById('tabIncomingReqs').click())">Reject</button>
+            </div>`;
+        } else if (kind === "outgoing") {
+          btns = `<button class="mini-btn" onclick="actFollowRequest(${r.id}, 'cancel', () => document.getElementById('tabOutgoingReqs').click())">Cancel</button>`;
+        } else {
+          btns = `<button class="mini-btn" onclick="startChat('${other.id}')">Message</button>`;
+        }
+        return `
+          <div class="conv-item" style="justify-content:space-between;cursor:default;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <div class="avatar">${initials(other.full_name)}</div>
+              <div style="min-width:0;">
+                <div class="conv-name">${escapeHtml(other.full_name)}</div>
+                <div class="conv-preview">@${escapeHtml(other.username)}</div>
+              </div>
+            </div>
+            ${btns}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  document.getElementById("tabFindUsers").addEventListener("click", () => {
+    setTab("tabFindUsers");
+    reqPane.classList.add("hidden");
+    searchPane.classList.remove("hidden");
   });
+  document.getElementById("tabIncomingReqs").addEventListener("click", () => {
+    setTab("tabIncomingReqs");
+    renderFollowTab("incoming");
+  });
+  document.getElementById("tabOutgoingReqs").addEventListener("click", () => {
+    setTab("tabOutgoingReqs");
+    renderFollowTab("outgoing");
+  });
+  document.getElementById("tabConnections").addEventListener("click", () => {
+    setTab("tabConnections");
+    renderFollowTab("connections");
+  });
+
+  document.getElementById("userSearchInp").addEventListener("input", (e) => renderSearchResults(e.target.value));
+  renderSearchResults("");
 });
+
+window.sendFollowRequest = async (receiverId) => {
+  const res = await apiFetch("/contacts/follow-requests/send/", {
+    method: "POST",
+    body: JSON.stringify({ receiver_id: receiverId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return showToast(data.detail || "Could not send request", "error");
+  showToast("Follow request sent", "success");
+  document.getElementById("userSearchInp")?.dispatchEvent(new Event("input"));
+};
+
+window.actFollowRequest = async (reqId, action, onDone) => {
+  const res = await apiFetch(`/contacts/follow-requests/${reqId}/${action}/`, { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return showToast(data.detail || "Action failed", "error");
+  showToast(`Request ${action}ed`, "success");
+  if (onDone) onDone();
+};
 
 window.startChat = async (userId) => {
   const res = await apiFetch("/chat/conversations/", {
@@ -651,6 +854,9 @@ window.startChat = async (userId) => {
     document.getElementById("modalBackdrop").classList.add("hidden");
     await loadConversations();
     openConversation(conv);
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.detail || "Cannot start conversation", "error");
   }
 };
 
