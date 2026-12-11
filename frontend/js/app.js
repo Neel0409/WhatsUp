@@ -16,6 +16,15 @@ let showArchived = false;
 let mediaRecorder = null;
 let audioChunks = [];
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 async function apiFetch(path, options = {}) {
   const headers = options.headers || {};
   headers["Authorization"] = `Token ${token}`;
@@ -501,17 +510,23 @@ document.getElementById("messageInput").addEventListener("keydown", (e) => {
 // Mobile virtual keyboard viewport adjustment
 if (window.visualViewport) {
   const adjustForKeyboard = () => {
+    const shell = document.getElementById("appShell");
+    if (!shell) return;
     if (window.innerWidth <= 900) {
-      const shell = document.getElementById("appShell");
-      if (shell) shell.style.height = `${window.visualViewport.height}px`;
+      const vvHeight = window.visualViewport.height;
+      const isKbOpen = vvHeight < window.innerHeight - 100;
+      shell.style.height = `${vvHeight}px`;
+      shell.classList.toggle("keyboard-open", isKbOpen);
+      window.scrollTo(0, 0);
       const msgBox = document.getElementById("messagesContainer");
       if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
     } else {
-      const shell = document.getElementById("appShell");
-      if (shell) shell.style.height = "";
+      shell.style.height = "";
+      shell.classList.remove("keyboard-open");
     }
   };
   window.visualViewport.addEventListener("resize", adjustForKeyboard);
+  window.visualViewport.addEventListener("scroll", adjustForKeyboard);
 }
 
 // Full Categorized Emoji Picker
@@ -706,56 +721,120 @@ document.getElementById("openNewChatBtn").addEventListener("click", async () => 
     tabs.forEach((id) => document.getElementById(id)?.classList.toggle("active", id === activeId));
   };
 
-  async function renderSearchResults(q) {
+  let searchTimer = null;
+  let searchSeq = 0;
+  let lastSearchUsers = [];
+
+  function renderUserActionButtons(u, onRefresh) {
+    if (u.follow_status === "accepted") {
+      return `<button class="mini-btn" onclick="startChat('${u.id}')">Message</button>`;
+    }
+    if (u.follow_status === "pending_sent") {
+      return `<button class="mini-btn" onclick="actFollowRequest(${u.request_id}, 'cancel', ${onRefresh})">Cancel Request</button>`;
+    }
+    if (u.follow_status === "pending_received") {
+      return `
+        <div style="display:flex;gap:6px;">
+          <button class="mini-btn" onclick="actFollowRequest(${u.request_id}, 'accept', ${onRefresh})">Accept</button>
+          <button class="mini-btn" style="background:var(--danger);" onclick="actFollowRequest(${u.request_id}, 'reject', ${onRefresh})">Reject</button>
+        </div>`;
+    }
+    if (u.follow_status === "blocked") {
+      return `<span style="font-size:12px;color:var(--danger);font-weight:600;">Blocked</span>`;
+    }
+    return `<button class="mini-btn" onclick="sendFollowRequest('${u.id}', ${onRefresh})">Send Request</button>`;
+  }
+
+  window.openSearchedUserCard = (userId) => {
+    const u = lastSearchUsers.find((x) => String(x.id) === String(userId));
+    if (!u) return;
+    const box = document.getElementById("userSearchResults");
+    const statusLabelMap = {
+      none: "Not connected",
+      pending_sent: "Request Pending",
+      pending_received: "Incoming Follow Request",
+      accepted: "Connected",
+      blocked: "Blocked",
+    };
+    const refreshCard = `() => renderSearchResults(document.getElementById('userSearchInp').value, '${u.id}')`;
+    box.innerHTML = `
+      <div style="padding:12px;border:1px solid var(--glass-border);border-radius:14px;background:rgba(255,255,255,0.04);">
+        <button class="mini-btn" style="margin-bottom:10px;background:rgba(255,255,255,0.12);" onclick="renderSearchResults(document.getElementById('userSearchInp').value)">← Back to results</button>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+          <div class="avatar" style="width:52px;height:52px;font-size:18px;">${initials(u.full_name)}</div>
+          <div style="min-width:0;">
+            <div style="font-weight:600;font-size:15px;">${escapeHtml(u.full_name)}</div>
+            <div style="font-size:12px;color:var(--text-muted);">@${escapeHtml(u.username)}</div>
+            <div style="font-size:11px;color:var(--accent-cyan);margin-top:2px;">${statusLabelMap[u.follow_status] || "Not connected"}</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          ${renderUserActionButtons(u, refreshCard)}
+        </div>
+      </div>
+    `;
+  };
+
+  window.renderSearchResults = async function renderSearchResults(q, openUserId = null) {
     const box = document.getElementById("userSearchResults");
     if (!q.trim()) {
+      lastSearchUsers = [];
       box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">Type a username to search.</p>`;
       return;
     }
+    const seq = ++searchSeq;
     box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">Searching...</p>`;
+    let res;
     try {
-      const res = await apiFetch(`/contacts/search/?q=${encodeURIComponent(q.trim())}`);
-      if (!res.ok) {
-        box.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">Search failed.</p>`;
-        return;
-      }
-      const users = (await res.json()).results || [];
-      if (!users.length) {
-        box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">No users found.</p>`;
-        return;
-      }
-      box.innerHTML = users
-        .map((u) => {
-          let actionBtn = "";
-          if (u.follow_status === "accepted") {
-            actionBtn = `<button class="mini-btn" onclick="startChat('${u.id}')">Message</button>`;
-          } else if (u.follow_status === "pending_sent") {
-            actionBtn = `<button class="mini-btn" onclick="actFollowRequest(${u.request_id}, 'cancel', () => document.getElementById('userSearchInp').dispatchEvent(new Event('input')))">Cancel</button>`;
-          } else if (u.follow_status === "pending_received") {
-            actionBtn = `<button class="mini-btn" onclick="actFollowRequest(${u.request_id}, 'accept', () => document.getElementById('userSearchInp').dispatchEvent(new Event('input')))">Accept</button>`;
-          } else if (u.follow_status === "blocked") {
-            actionBtn = `<span style="font-size:11px;color:var(--danger);">Blocked</span>`;
-          } else {
-            actionBtn = `<button class="mini-btn" onclick="sendFollowRequest('${u.id}')">Follow</button>`;
-          }
-          return `
-            <div class="conv-item" style="justify-content:space-between;cursor:default;">
-              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                <div class="avatar">${initials(u.full_name)}</div>
-                <div style="min-width:0;">
-                  <div class="conv-name">${escapeHtml(u.full_name)}</div>
-                  <div class="conv-preview">@${escapeHtml(u.username)}</div>
-                </div>
-              </div>
-              ${actionBtn}
-            </div>
-          `;
-        })
-        .join("");
-    } catch {
-      box.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">Network error.</p>`;
+      res = await apiFetch(`/contacts/search/?q=${encodeURIComponent(q.trim())}`);
+    } catch (err) {
+      if (seq !== searchSeq) return;
+      console.error("Search network error:", err);
+      box.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">Network error. Check your connection.</p>`;
+      return;
     }
-  }
+    if (seq !== searchSeq) return;
+    if (!res.ok) {
+      let msg = `Search failed (${res.status}).`;
+      if (res.status === 401) msg = "Session expired. Please sign in again.";
+      else if (res.status === 403) msg = "Permission denied.";
+      else if (res.status === 404) msg = "Search endpoint not found (404).";
+      else if (res.status >= 500) msg = "Server error while searching.";
+      box.innerHTML = `<p style="font-size:13px;color:var(--danger);padding:10px;">${msg}</p>`;
+      return;
+    }
+    const payload = await res.json();
+    const users = payload.results || [];
+    lastSearchUsers = users;
+    if (openUserId) {
+      const stillThere = users.find((x) => String(x.id) === String(openUserId));
+      if (stillThere) {
+        window.openSearchedUserCard(openUserId);
+        return;
+      }
+    }
+    if (!users.length) {
+      box.innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:10px;">No users found.</p>`;
+      return;
+    }
+    box.innerHTML = users
+      .map((u) => {
+        const refreshList = `() => renderSearchResults(document.getElementById('userSearchInp').value)`;
+        return `
+          <div class="conv-item" style="justify-content:space-between;cursor:pointer;" onclick="openSearchedUserCard('${u.id}')">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <div class="avatar">${initials(u.full_name)}</div>
+              <div style="min-width:0;">
+                <div class="conv-name">${escapeHtml(u.full_name)}</div>
+                <div class="conv-preview">@${escapeHtml(u.username)}</div>
+              </div>
+            </div>
+            <div onclick="event.stopPropagation()">${renderUserActionButtons(u, refreshList)}</div>
+          </div>
+        `;
+      })
+      .join("");
+  };
 
   async function renderFollowTab(kind) {
     searchPane.classList.add("hidden");
@@ -821,11 +900,14 @@ document.getElementById("openNewChatBtn").addEventListener("click", async () => 
     renderFollowTab("connections");
   });
 
-  document.getElementById("userSearchInp").addEventListener("input", (e) => renderSearchResults(e.target.value));
+  document.getElementById("userSearchInp").addEventListener("input", (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => renderSearchResults(e.target.value), 220);
+  });
   renderSearchResults("");
 });
 
-window.sendFollowRequest = async (receiverId) => {
+window.sendFollowRequest = async (receiverId, onDone) => {
   const res = await apiFetch("/contacts/follow-requests/send/", {
     method: "POST",
     body: JSON.stringify({ receiver_id: receiverId }),
@@ -833,7 +915,8 @@ window.sendFollowRequest = async (receiverId) => {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) return showToast(data.detail || "Could not send request", "error");
   showToast("Follow request sent", "success");
-  document.getElementById("userSearchInp")?.dispatchEvent(new Event("input"));
+  if (onDone) onDone();
+  else document.getElementById("userSearchInp")?.dispatchEvent(new Event("input"));
 };
 
 window.actFollowRequest = async (reqId, action, onDone) => {
@@ -1316,15 +1399,54 @@ async function loadNotificationsCount() {
 }
 
 document.getElementById("openNotifBtn").addEventListener("click", async () => {
-  const res = await apiFetch("/notifications/");
-  const list = (await res.json()).results || [];
-  openModal(
-    "Notifications",
-    list.map((n) => `<div style="padding:8px 0;border-bottom:1px solid var(--glass-border);"><strong>${n.title}</strong><p style="font-size:12px;color:var(--text-muted);">${n.body}</p></div>`).join("") || "<p>No notifications.</p>"
-  );
-  await apiFetch("/notifications/read/", { method: "POST", body: JSON.stringify({}) });
-  loadNotificationsCount();
+  openModal("Notifications", `<p style="font-size:13px;color:var(--text-muted);padding:12px;">Loading notifications...</p>`);
+  try {
+    const res = await apiFetch("/notifications/");
+    if (!res.ok) {
+      document.getElementById("modalBody").innerHTML = `<p style="font-size:13px;color:var(--danger);padding:12px;">Failed to load notifications.</p>`;
+      return;
+    }
+    const list = (await res.json()).results || [];
+    if (!list.length) {
+      document.getElementById("modalBody").innerHTML = `<p style="font-size:13px;color:var(--text-muted);padding:12px;text-align:center;">No notifications yet.</p>`;
+    } else {
+      document.getElementById("modalBody").innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">${list
+        .map((n) => {
+          const isUnread = !n.is_read;
+          const isFollowReq = n.data && n.data.event === "follow_request" && n.data.request_id;
+          const convId = n.data && n.data.conversation_id;
+          const actionsHtml = isFollowReq
+            ? `<div style="display:flex;gap:6px;margin-top:8px;">
+                <button class="mini-btn" onclick="actFollowRequest(${n.data.request_id}, 'accept', () => document.getElementById('openNotifBtn').click())">Accept</button>
+                <button class="mini-btn" style="background:var(--danger);" onclick="actFollowRequest(${n.data.request_id}, 'reject', () => document.getElementById('openNotifBtn').click())">Reject</button>
+              </div>`
+            : "";
+          const clickAttr = convId ? `onclick="openConvFromNotif('${convId}')" style="cursor:pointer;` : `style="`;
+          return `
+            <div ${clickAttr}padding:10px 12px;border-radius:12px;border:1px solid var(--glass-border);background:${isUnread ? "rgba(34,211,238,0.08)" : "rgba(255,255,255,0.03)"};">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong style="font-size:13px;">${escapeHtml(n.title)}</strong>
+                ${isUnread ? `<span style="width:8px;height:8px;border-radius:50%;background:var(--accent-cyan);flex-shrink:0;"></span>` : ""}
+              </div>
+              <p style="font-size:12px;color:var(--text-muted);margin-top:3px;">${escapeHtml(n.body)}</p>
+              ${actionsHtml}
+            </div>`;
+        })
+        .join("")}</div>`;
+    }
+    await apiFetch("/notifications/read/", { method: "POST", body: JSON.stringify({}) });
+    loadNotificationsCount();
+  } catch {
+    document.getElementById("modalBody").innerHTML = `<p style="font-size:13px;color:var(--danger);padding:12px;">Network error loading notifications.</p>`;
+  }
 });
+
+window.openConvFromNotif = async (convId) => {
+  document.getElementById("modalBackdrop").classList.add("hidden");
+  await loadConversations();
+  const conv = conversations.find((c) => String(c.id) === String(convId));
+  if (conv) openConversation(conv);
+};
 
 init();
 
