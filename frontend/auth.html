@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsUp — Sign In</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="css/auth.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+  <div class="bg-orbs">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="floating-bubble b1">Hey! Ready for the call?</div>
+    <div class="floating-bubble b2">Just sent the design files</div>
+    <div class="floating-bubble b3">Online &amp; synced in real-time</div>
+  </div>
+
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-icon" style="background: transparent; box-shadow: none; padding: 0;">
+          <img src="assets/whatsup-logo.svg" alt="WhatsUp" style="width: 44px; height: 44px; display: block;" />
+        </div>
+        <div>
+          <h1>WhatsUp</h1>
+          <p>Real-time Glassmorphism Messaging</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-tab="login">Sign In</button>
+        <button class="auth-tab" data-tab="register">Create Account</button>
+      </div>
+
+      <div id="authToast" class="toast hidden"></div>
+
+      <!-- Login Form -->
+      <form id="loginForm">
+        <div class="form-group">
+          <label>Email or Username</label>
+          <div class="input-wrap">
+            <i data-lucide="user"></i>
+            <input type="text" id="loginIdentifier" placeholder="you@example.com or username" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <div class="input-wrap">
+            <i data-lucide="lock"></i>
+            <input type="password" id="loginPassword" placeholder="Enter your password" required />
+            <button type="button" class="toggle-pass" data-target="loginPassword">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="rememberMe" checked /> Remember me
+          </label>
+          <button type="button" class="link-btn" id="forgotBtn">Forgot password?</button>
+        </div>
+        <button type="submit" class="btn-primary" id="loginSubmitBtn">
+          <span>Sign In</span>
+          <i data-lucide="arrow-right"></i>
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="hidden">
+        <div class="form-group">
+          <label>Full Name</label>
+          <div class="input-wrap">
+            <i data-lucide="user-check"></i>
+            <input type="text" id="regFullName" placeholder="Alex Mercer" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Username</label>
+          <div class="input-wrap">
+            <i data-lucide="at-sign"></i>
+            <input type="text" id="regUsername" placeholder="alexmercer" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <div class="input-wrap">
+            <i data-lucide="mail"></i>
+            <input type="email" id="regEmail" placeholder="alex@example.com" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <div class="input-wrap">
+            <i data-lucide="lock"></i>
+            <input type="password" id="regPassword" placeholder="Min. 8 characters" required />
+            <button type="button" class="toggle-pass" data-target="regPassword">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Confirm Password</label>
+          <div class="input-wrap">
+            <i data-lucide="shield-check"></i>
+            <input type="password" id="regConfirmPassword" placeholder="Repeat password" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Profile Image (optional)</label>
+          <input type="file" id="regAvatar" accept="image/*" style="color: #94a3b8; font-size: 13px;" />
+        </div>
+        <button type="submit" class="btn-primary" id="regSubmitBtn">
+          <span>Create Account</span>
+          <i data-lucide="sparkles"></i>
+        </button>
+      </form>
+
+      <!-- Forgot Password Form -->
+      <form id="forgotForm" class="hidden">
+        <div class="form-group">
+          <label>Enter your registered email</label>
+          <div class="input-wrap">
+            <i data-lucide="mail"></i>
+            <input type="email" id="forgotEmail" placeholder="you@example.com" required />
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Send Reset Link</button>
+        <div style="text-align: center; margin-top: 14px;">
+          <button type="button" class="link-btn" id="backToLoginBtn">Back to Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="js/auth.js"></script>
+  <script>lucide.createIcons();</script>
+</body>
+</html>

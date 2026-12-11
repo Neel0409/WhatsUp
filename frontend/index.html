@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WhatsUp — Messaging</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar-left">
+      <div class="sidebar-header">
+        <div class="user-chip" id="openProfileBtn" title="Profile & Settings">
+          <div class="avatar" id="myAvatar">U</div>
+          <div>
+            <h3 id="myName">Loading...</h3>
+            <span id="myStatus">Online</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <a href="admin.html" class="icon-btn hidden" id="openAdminBtn" title="Admin Dashboard"><i data-lucide="shield"></i></a>
+          <button class="icon-btn" id="openCallsBtn" title="Call History"><i data-lucide="phone"></i></button>
+          <button class="icon-btn" id="openStatusBtn" title="Status / Stories"><i data-lucide="circle-dot"></i></button>
+          <button class="icon-btn" id="openNewGroupBtn" title="New Group"><i data-lucide="users"></i></button>
+          <button class="icon-btn" id="openNewChatBtn" title="New Chat"><i data-lucide="message-square-plus"></i></button>
+          <button class="icon-btn" id="openNotifBtn" title="Notifications">
+            <i data-lucide="bell"></i>
+            <span class="badge-dot hidden" id="notifBadge">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <div class="search-input-wrap">
+          <i data-lucide="search"></i>
+          <input type="text" id="chatSearchInput" placeholder="Search conversations..." />
+        </div>
+      </div>
+
+      <div class="filter-tabs">
+        <button class="filter-tab active" data-filter="all">All</button>
+        <button class="filter-tab" data-filter="archived">Archived</button>
+      </div>
+
+      <div class="conversation-list" id="conversationList"></div>
+    </aside>
+
+    <!-- CENTER CHAT -->
+    <main class="chat-main">
+      <div id="chatEmptyState" class="empty-state">
+        <div class="empty-icon"><i data-lucide="messages-square"></i></div>
+        <h2>Welcome to WhatsUp</h2>
+        <p style="margin-top: 8px; max-width: 340px;">
+          Select a conversation or start a new chat to begin real-time messaging.
+        </p>
+      </div>
+
+      <div id="chatActiveView" class="chat-active-view hidden">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <button class="icon-btn back-mobile-btn" id="backMobileBtn"><i data-lucide="arrow-left"></i></button>
+            <div class="avatar" id="chatHeaderAvatar">C</div>
+            <div class="chat-header-info">
+              <h3 id="chatHeaderName">Contact</h3>
+              <p id="chatHeaderStatus">Online</p>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" id="searchInChatBtn" title="Search in Chat"><i data-lucide="search"></i></button>
+            <button class="icon-btn" id="voiceCallBtn" title="Voice Call"><i data-lucide="phone"></i></button>
+            <button class="icon-btn" id="videoCallBtn" title="Video Call"><i data-lucide="video"></i></button>
+            <button class="icon-btn" id="toggleRightBtn" title="Contact Info"><i data-lucide="info"></i></button>
+          </div>
+        </header>
+
+        <div id="chatSearchBar" class="reply-bar hidden">
+          <input type="text" id="inChatSearchInput" placeholder="Search messages in this conversation..." style="flex:1;background:transparent;border:none;color:var(--text-primary);outline:none;" />
+          <button class="icon-btn" id="closeInChatSearchBtn"><i data-lucide="x"></i></button>
+        </div>
+
+        <div class="chat-messages" id="chatMessages"></div>
+
+        <div id="replyBar" class="reply-bar hidden">
+          <div>
+            <strong id="replyToSender">Replying</strong>:
+            <span id="replyToText"></span>
+          </div>
+          <button class="icon-btn" id="cancelReplyBtn"><i data-lucide="x"></i></button>
+        </div>
+
+        <div class="chat-input-area">
+          <div id="emojiPicker" class="emoji-picker-full hidden">
+            <input type="text" id="emojiSearchInput" class="emoji-search" placeholder="Search emojis..." />
+            <div class="emoji-cats" id="emojiCats"></div>
+            <div class="emoji-grid" id="emojiGrid"></div>
+          </div>
+          <button class="icon-btn" id="emojiBtn" title="Emoji"><i data-lucide="smile"></i></button>
+          <button class="icon-btn" id="attachBtn" title="Attach File"><i data-lucide="paperclip"></i></button>
+          <input type="file" id="fileInput" class="hidden" multiple />
+          <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off" />
+          <button class="icon-btn" id="voiceRecordBtn" title="Record Voice"><i data-lucide="mic"></i></button>
+          <button class="send-btn" id="sendMsgBtn" title="Send"><i data-lucide="send"></i></button>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR -->
+    <aside class="sidebar-right" id="rightSidebar">
+      <div class="right-header">
+        <h4>Contact Info</h4>
+        <button class="icon-btn" id="closeRightBtn"><i data-lucide="x"></i></button>
+      </div>
+      <div class="right-profile">
+        <div class="avatar" id="rightAvatar">C</div>
+        <h3 id="rightName">Name</h3>
+        <p id="rightAbout" style="font-size: 13px; color: var(--text-muted); margin-top: 6px;">About</p>
+      </div>
+      <div class="right-section">
+        <div class="right-section-header" data-collapse="sharedMediaGrid">
+          <span>Shared Media</span>
+          <i data-lucide="chevron-down"></i>
+        </div>
+        <div class="shared-grid" id="sharedMediaGrid"></div>
+      </div>
+      <div class="right-section">
+        <div class="right-section-header" data-collapse="sharedDocsList">
+          <span>Shared Documents</span>
+          <i data-lucide="chevron-down"></i>
+        </div>
+        <div id="sharedDocsList" style="margin-top: 8px; font-size: 12px;"></div>
+      </div>
+      <div class="right-section">
+        <button class="btn-danger" id="blockOrLeaveBtn">Block User</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODALS -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-card" id="modalCard">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <button class="icon-btn hidden" id="modalBackBtn" title="Back"><i data-lucide="arrow-left"></i></button>
+          <h3 id="modalTitle">Modal</h3>
+        </div>
+        <button class="icon-btn" id="closeModalBtn" title="Close (Esc)"><i data-lucide="x"></i></button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="msgContextMenu" class="context-menu hidden"></div>
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- FULL-SCREEN STORY VIEWER -->
+  <div id="storyViewer" class="story-viewer hidden">
+    <div class="story-container">
+      <div class="story-progress-bars" id="storyProgressBars"></div>
+      <div class="story-header">
+        <div class="story-user-info">
+          <div class="avatar" id="storyUserAvatar">U</div>
+          <div>
+            <h4 id="storyUserName">User</h4>
+            <span id="storyTime" style="font-size: 11px; color: rgba(255,255,255,0.75);">Just now</span>
+          </div>
+        </div>
+        <div class="story-actions">
+          <button class="icon-btn hidden" id="storyMuteBtn" title="Mute/Unmute"><i data-lucide="volume-2"></i></button>
+          <button class="icon-btn" id="storyPauseBtn" title="Pause/Resume (Space)"><i data-lucide="pause"></i></button>
+          <button class="icon-btn hidden" id="storyDeleteBtn" title="Delete Status"><i data-lucide="trash-2"></i></button>
+          <button class="icon-btn" id="storyCloseBtn" title="Close (Esc)"><i data-lucide="x"></i></button>
+        </div>
+      </div>
+      <div class="story-stage" id="storyStage"></div>
+      <div class="story-nav-left" id="storyPrevZone" title="Previous"></div>
+      <div class="story-nav-right" id="storyNextZone" title="Next"></div>
+    </div>
+  </div>
+
+  <!-- WHATSAPP-STYLE CALL MODAL -->
+  <div id="callModal" class="modal-backdrop hidden">
+    <div class="call-screen" id="callScreen">
+      <audio id="remoteAudio" autoplay playsinline></audio>
+      <div class="call-top-info">
+        <div class="avatar" id="callPeerAvatar" style="width:72px;height:72px;font-size:24px;margin:0 auto 10px;">U</div>
+        <h3 id="callPeerName">Contact</h3>
+        <p id="callTypeLabel" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Voice Call</p>
+        <p id="callStatusText" style="font-size:13px;color:var(--accent-cyan);margin-top:4px;">Calling...</p>
+        <p id="callTimerText" class="hidden" style="font-size:14px;font-weight:600;margin-top:4px;">00:00</p>
+      </div>
+      <div class="call-video-stage hidden" id="callVideoStage">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <video id="localVideo" autoplay playsinline muted></video>
+      </div>
+      <div class="call-controls-bar">
+        <button class="call-ctrl-btn accept hidden" id="acceptCallBtn" title="Accept"><i data-lucide="phone"></i></button>
+        <button class="call-ctrl-btn reject hidden" id="rejectCallBtn" title="Reject"><i data-lucide="phone-off"></i></button>
+        <button class="call-ctrl-btn" id="muteAudioBtn" title="Mute/Unmute"><i data-lucide="mic"></i></button>
+        <button class="call-ctrl-btn hidden" id="toggleVideoBtn" title="Camera On/Off"><i data-lucide="video"></i></button>
+        <button class="call-ctrl-btn hidden" id="switchCameraBtn" title="Switch Camera"><i data-lucide="refresh-cw"></i></button>
+        <button class="call-ctrl-btn hidden" id="fullscreenCallBtn" title="Fullscreen"><i data-lucide="maximize"></i></button>
+        <button class="call-ctrl-btn reject" id="endCallBtn" title="End Call"><i data-lucide="phone-off"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="js/emojis.js"></script>
+  <script src="js/app.js"></script>
+  <script>lucide.createIcons();</script>
+</body>
+</html>
